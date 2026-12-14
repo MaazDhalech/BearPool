@@ -18,6 +18,7 @@ export default defineConfig({
   // Includes device setup (app install + first launch), which is slow on CI.
   timeout: 300_000,
   bundleId: "com.rebu.bearpool",
+  expect: { timeout: 30_000 },
   projects: [
     {
       name: "ios",
@@ -27,6 +28,10 @@ export default defineConfig({
         installApps:
           process.env.MOBILEWRIGHT_IOS_APP_PATH ?? "./builds/ios/BearPool.app.zip",
         installTimeout: 3 * 60_000,
+        // Default is 5s, which a cold app launch on a CI simulator exceeds:
+        // the first run found the Login screen rendered but only after the
+        // locator had already given up.
+        actionTimeout: 30_000,
       },
     },
   ],
