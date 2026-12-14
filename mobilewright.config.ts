@@ -15,7 +15,8 @@ import { defineConfig } from "mobilewright";
 //     ios/build/Build/Products/Debug-iphonesimulator/BearPool.app builds/ios/BearPool.app.zip
 export default defineConfig({
   testDir: "./tests/e2e",
-  timeout: 120_000,
+  // Includes device setup (app install + first launch), which is slow on CI.
+  timeout: 300_000,
   bundleId: "com.rebu.bearpool",
   projects: [
     {

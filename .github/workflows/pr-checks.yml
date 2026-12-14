@@ -127,6 +127,17 @@ jobs:
           ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "$GITHUB_WORKSPACE/build/BearPool.app.zip"
           echo "MOBILEWRIGHT_IOS_APP_PATH=$GITHUB_WORKSPACE/build/BearPool.app.zip" >> "$GITHUB_ENV"
 
+      # Mobilewright does not boot a simulator itself: it allocates an already
+      # booted one. Boot an iPhone and wait until it is fully up, otherwise every
+      # test times out while "setting up device".
+      - name: Boot iOS simulator
+        run: |
+          UDID="$(xcrun simctl list devices available --json | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; c=[x for k in sorted(d, reverse=True) if 'iOS' in k for x in d[k] if x['name'].startswith('iPhone')]; print(c[0]['udid'])")"
+          echo "Booting simulator $UDID"
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl list devices booted
+
       # Two accounts are required because the ride flow is two-sided: one user
       # posts a ride, a second user joins it.
       - name: Run Mobilewright E2E suite
@@ -136,6 +147,7 @@ jobs:
           E2E_TEST_PASSWORD: ${{ secrets.E2E_TEST_PASSWORD }}
           E2E_TEST_EMAIL_2: ${{ secrets.E2E_TEST_EMAIL_2 }}
           E2E_TEST_PASSWORD_2: ${{ secrets.E2E_TEST_PASSWORD_2 }}
+          DEBUG: "mw:*"
         run: npx mobilewright test --reporter html
 
       - name: Upload Mobilewright report
