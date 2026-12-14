@@ -18,7 +18,7 @@ import * as ImageManipulator from "expo-image-manipulator";
 import * as ImagePicker from "expo-image-picker";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
-import { doc, getDoc, setDoc, updateDoc } from "firebase/firestore";
+import { doc, getDoc, setDoc, updateDoc, type DocumentData } from "firebase/firestore";
 import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -60,7 +60,7 @@ export default function EditProfileScreen() {
     const fetchUserData = async () => {
       try {
         const userSnap = await getDoc(doc(db, "users", userId));
-        const firebaseData = userSnap.exists()
+        const firebaseData: DocumentData = userSnap.exists()
           ? {
               ...userSnap.data(),
               avatar:
