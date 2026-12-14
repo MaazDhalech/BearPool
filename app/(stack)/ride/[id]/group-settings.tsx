@@ -183,7 +183,10 @@ export default function GroupSettings() {
         kickedUserId,
         kickedUserName,
         kickedBy: user?.uid,
-        kickedByName: user?.fullName || "Unknown",
+        kickedByName:
+          users.find((u) => u.id === user?.uid)?.name ||
+          user?.displayName ||
+          "Unknown",
         reason,
         timestamp: serverTimestamp(),
         rideFrom: ride?.from || "Unknown",

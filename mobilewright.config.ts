@@ -7,16 +7,18 @@ import { defineConfig } from "mobilewright";
 // CI instead of only manually. iOS only for now — Android is out of scope
 // for BEAR-40.
 //
-// The .app/.zip under test is built by CI (EAS build --local or an EAS
-// simulator build) and its path is passed in via MOBILEWRIGHT_IOS_APP_PATH.
-// For local development, point that env var at a simulator build you've
-// produced with `eas build --platform ios --profile <sim-profile> --local`,
-// or run `expo run:ios` once and set it to the resulting .app under
-// ios/build/Build/Products/*-iphonesimulator/BearPool.app.
+// installApps must be a ZIP of the simulator .app: Mobilewright checks the ZIP
+// magic bytes and rejects a bare .app directory. CI builds the .app (EAS
+// build --local, profile "e2e"), zips it, and passes the path in via
+// MOBILEWRIGHT_IOS_APP_PATH. Locally: build once with `npx expo run:ios`, then
+//   ditto -c -k --sequesterRsrc --keepParent \
+//     ios/build/Build/Products/Debug-iphonesimulator/BearPool.app builds/ios/BearPool.app.zip
 export default defineConfig({
   testDir: "./tests/e2e",
-  timeout: 120_000,
+  // Includes device setup (app install + first launch), which is slow on CI.
+  timeout: 300_000,
   bundleId: "com.rebu.bearpool",
+  expect: { timeout: 30_000 },
   projects: [
     {
       name: "ios",
@@ -24,8 +26,12 @@ export default defineConfig({
         platform: "ios",
         deviceName: /iPhone/,
         installApps:
-          process.env.MOBILEWRIGHT_IOS_APP_PATH ?? "./builds/ios/BearPool.app",
+          process.env.MOBILEWRIGHT_IOS_APP_PATH ?? "./builds/ios/BearPool.app.zip",
         installTimeout: 3 * 60_000,
+        // Default is 5s, which a cold app launch on a CI simulator exceeds:
+        // the first run found the Login screen rendered but only after the
+        // locator had already given up.
+        actionTimeout: 30_000,
       },
     },
   ],

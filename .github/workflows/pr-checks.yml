@@ -1,14 +1,15 @@
 name: PR Checks
 
-# Runs automatically on every PR into main. Two jobs so the fast lint/typecheck
-# feedback doesn't wait behind the slow macOS simulator build + E2E run.
+# Runs automatically on every PR into main. Two jobs so the fast verify
+# (typecheck + lint + unit tests) feedback doesn't wait behind the slow macOS
+# simulator build + E2E run. `npm run verify` locally runs the same fast gate.
 
 on:
   pull_request:
     branches: [main]
 
 jobs:
-  lint-and-typecheck:
+  verify:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -17,17 +18,31 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
 
       - name: Install dependencies
         run: npm ci
 
       - name: Typecheck
-        run: npx tsc --noEmit
+        run: npm run typecheck
 
       - name: Lint
         run: npm run lint
+
+      - name: Unit tests
+        run: npm test -- --ci
+
+      # Cloud Functions are a separate package (own deps + tsconfig), so the
+      # root typecheck excludes them; build and lint them here instead.
+      - name: Install Cloud Functions dependencies
+        run: npm ci --prefix functions
+
+      - name: Build Cloud Functions
+        run: npm --prefix functions run build
+
+      - name: Lint Cloud Functions
+        run: npm --prefix functions run lint
 
   e2e:
     runs-on: macos-15
@@ -47,7 +62,7 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
 
       - name: Install dependencies
@@ -68,10 +83,7 @@ jobs:
           FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.FIREBASE_MESSAGING_SENDER_ID }}
           FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
           FIREBASE_MEASUREMENT_ID: ${{ secrets.FIREBASE_MEASUREMENT_ID }}
-          EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY: ${{ secrets.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY }}
           WEB3FORMS_API_KEY: ${{ secrets.WEB3FORMS_API_KEY }}
-          BACKEND_URL: ${{ secrets.BACKEND_URL }}
-          # Referenced in app.config.js but not in the committed .env — wire up if used.
           GOOGLE_IOS_CLIENT_ID: ${{ secrets.GOOGLE_IOS_CLIENT_ID }}
           GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
         run: |
@@ -83,9 +95,7 @@ jobs:
           FIREBASE_MESSAGING_SENDER_ID=${FIREBASE_MESSAGING_SENDER_ID}
           FIREBASE_APP_ID=${FIREBASE_APP_ID}
           FIREBASE_MEASUREMENT_ID=${FIREBASE_MEASUREMENT_ID}
-          EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY=${EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY}
           WEB3FORMS_API_KEY=${WEB3FORMS_API_KEY}
-          BACKEND_URL=${BACKEND_URL}
           GOOGLE_IOS_CLIENT_ID=${GOOGLE_IOS_CLIENT_ID}
           GOOGLE_WEB_CLIENT_ID=${GOOGLE_WEB_CLIENT_ID}
           EOF
@@ -104,13 +114,29 @@ jobs:
             --non-interactive \
             --output "$GITHUB_WORKSPACE/BearPool-e2e.tar.gz"
 
-      # Local simulator builds are emitted as a .tar.gz containing the .app bundle
-      # rather than a raw .app, so unpack it before pointing Mobilewright at it.
-      - name: Extract simulator .app
+      # Local simulator builds are emitted as a .tar.gz containing the .app bundle.
+      # Mobilewright's installApps only accepts a ZIP (it checks the magic bytes and
+      # fails with EISDIR on a bare .app directory), so unpack, then re-zip the .app
+      # with ditto (preserves bundle structure, symlinks and permissions).
+      - name: Package simulator .app as zip
         run: |
           mkdir -p "$GITHUB_WORKSPACE/build"
           tar -xzf "$GITHUB_WORKSPACE/BearPool-e2e.tar.gz" -C "$GITHUB_WORKSPACE/build"
-          echo "MOBILEWRIGHT_IOS_APP_PATH=$(find "$GITHUB_WORKSPACE/build" -maxdepth 1 -name '*.app' | head -n 1)" >> "$GITHUB_ENV"
+          APP_PATH="$(find "$GITHUB_WORKSPACE/build" -maxdepth 1 -name '*.app' | head -n 1)"
+          if [ -z "$APP_PATH" ]; then echo "No .app found in build output" >&2; ls -la "$GITHUB_WORKSPACE/build"; exit 1; fi
+          ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "$GITHUB_WORKSPACE/build/BearPool.app.zip"
+          echo "MOBILEWRIGHT_IOS_APP_PATH=$GITHUB_WORKSPACE/build/BearPool.app.zip" >> "$GITHUB_ENV"
+
+      # Mobilewright does not boot a simulator itself: it allocates an already
+      # booted one. Boot an iPhone and wait until it is fully up, otherwise every
+      # test times out while "setting up device".
+      - name: Boot iOS simulator
+        run: |
+          UDID="$(xcrun simctl list devices available --json | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; c=[x for k in sorted(d, reverse=True) if 'iOS' in k for x in d[k] if x['name'].startswith('iPhone')]; print(c[0]['udid'])")"
+          echo "Booting simulator $UDID"
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl list devices booted
 
       # Two accounts are required because the ride flow is two-sided: one user
       # posts a ride, a second user joins it.
@@ -121,6 +147,7 @@ jobs:
           E2E_TEST_PASSWORD: ${{ secrets.E2E_TEST_PASSWORD }}
           E2E_TEST_EMAIL_2: ${{ secrets.E2E_TEST_EMAIL_2 }}
           E2E_TEST_PASSWORD_2: ${{ secrets.E2E_TEST_PASSWORD_2 }}
+          DEBUG: "mw:*"
         run: npx mobilewright test --reporter html
 
       - name: Upload Mobilewright report
