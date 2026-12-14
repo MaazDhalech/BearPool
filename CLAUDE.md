@@ -9,8 +9,8 @@ UC Berkeley-only rideshare app (iOS first, Android secondary). Expo SDK 54, Reac
 | Dev server (simulator) | `npx expo start --ios` |
 | **Verify gate** (typecheck + lint + unit tests) | `npm run verify` |
 | Unit/component tests only | `npm test` (`npm test -- --watch`) |
-| E2E (Mobilewright, iOS sim) | `MOBILEWRIGHT_IOS_APP_PATH=<path to .app> npm run test:e2e` |
-| Cloud Functions build / lint | `npm --prefix functions run build` / `run lint` |
+| E2E (Mobilewright, iOS sim) | `MOBILEWRIGHT_IOS_APP_PATH=<path to zipped .app> npm run test:e2e` (must be a `.zip`; see `mobilewright.config.ts`) |
+| Cloud Functions build / lint | `npm --prefix functions run build` / `run lint` (separate package; excluded from root `tsc`) |
 | Regenerate typed routes after adding a screen | start `npx expo start` once (rewrites `.expo/types/router.d.ts`) |
 
 ## How work gets done

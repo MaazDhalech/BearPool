@@ -33,6 +33,17 @@ jobs:
       - name: Unit tests
         run: npm test -- --ci
 
+      # Cloud Functions are a separate package (own deps + tsconfig), so the
+      # root typecheck excludes them; build and lint them here instead.
+      - name: Install Cloud Functions dependencies
+        run: npm ci --prefix functions
+
+      - name: Build Cloud Functions
+        run: npm --prefix functions run build
+
+      - name: Lint Cloud Functions
+        run: npm --prefix functions run lint
+
   e2e:
     runs-on: macos-15
     steps:
@@ -103,13 +114,18 @@ jobs:
             --non-interactive \
             --output "$GITHUB_WORKSPACE/BearPool-e2e.tar.gz"
 
-      # Local simulator builds are emitted as a .tar.gz containing the .app bundle
-      # rather than a raw .app, so unpack it before pointing Mobilewright at it.
-      - name: Extract simulator .app
+      # Local simulator builds are emitted as a .tar.gz containing the .app bundle.
+      # Mobilewright's installApps only accepts a ZIP (it checks the magic bytes and
+      # fails with EISDIR on a bare .app directory), so unpack, then re-zip the .app
+      # with ditto (preserves bundle structure, symlinks and permissions).
+      - name: Package simulator .app as zip
         run: |
           mkdir -p "$GITHUB_WORKSPACE/build"
           tar -xzf "$GITHUB_WORKSPACE/BearPool-e2e.tar.gz" -C "$GITHUB_WORKSPACE/build"
-          echo "MOBILEWRIGHT_IOS_APP_PATH=$(find "$GITHUB_WORKSPACE/build" -maxdepth 1 -name '*.app' | head -n 1)" >> "$GITHUB_ENV"
+          APP_PATH="$(find "$GITHUB_WORKSPACE/build" -maxdepth 1 -name '*.app' | head -n 1)"
+          if [ -z "$APP_PATH" ]; then echo "No .app found in build output" >&2; ls -la "$GITHUB_WORKSPACE/build"; exit 1; fi
+          ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "$GITHUB_WORKSPACE/build/BearPool.app.zip"
+          echo "MOBILEWRIGHT_IOS_APP_PATH=$GITHUB_WORKSPACE/build/BearPool.app.zip" >> "$GITHUB_ENV"
 
       # Two accounts are required because the ride flow is two-sided: one user
       # posts a ride, a second user joins it.

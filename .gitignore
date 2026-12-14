@@ -53,3 +53,6 @@ firestore.rules
 .claude/*
 !.claude/skills/
 .mcp.json
+
+# Local simulator builds for Mobilewright E2E
+builds/
