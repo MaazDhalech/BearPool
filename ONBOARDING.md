@@ -367,8 +367,13 @@ router.back();                           // go back
 
 ### Philosophy
 
-BearPool has **no automated test suite** (no Jest unit tests, no Detox e2e tests).
-All testing is manual, on-device or in the simulator.
+BearPool has three automated layers plus manual testing:
+
+- **Unit and component tests** (Jest + React Native Testing Library), next to the code in `__tests__/` folders. Run with `npm test`.
+- **The verify gate**: `npm run verify` runs typecheck, lint and unit tests. Run it before every PR.
+- **End-to-end tests** (Mobilewright, `tests/e2e/`) that drive the real app in the iOS simulator. CI runs them on every PR into `main`.
+
+The checklist below is still the manual pass for anything the automated tests don't cover, especially push notifications and camera, which need a physical device. See `CLAUDE.md` for the full development workflow.
 
 ### Setting up a test account
 

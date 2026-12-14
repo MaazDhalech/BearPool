@@ -48,3 +48,8 @@ app-example
 .env
 firestore.rules
 *.rules
+
+# Claude Code: share project skills, keep personal settings and MCP secrets local
+.claude/*
+!.claude/skills/
+.mcp.json
